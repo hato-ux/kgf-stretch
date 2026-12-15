@@ -103,8 +103,8 @@ input,select{font:16px inherit;color:var(--ink);background:var(--bg);border:1px 
   </section>
   <section id="t-month" hidden>
     <div class="bar"><h2 id="mTitle"></h2><button class="btn" id="mPrev" aria-label="前の月">◀</button><button class="btn" id="mNow">今月</button><button class="btn" id="mNext" aria-label="次の月">▶</button><button class="btn pri" id="mCopy">表をコピー</button></div>
-    <div class="scroll"><table><thead><tr><th>グループ</th><th>名前</th><th class="r">回数</th><th class="r">うち空き枠・追加</th><th class="r">金額</th></tr></thead><tbody id="mBody"></tbody><tfoot><tr><td colspan="2">合計</td><td class="r num" id="mCnt"></td><td></td><td class="r num" id="mYen"></td></tr></tfoot></table></div>
-    <p class="note">○希望と空き枠利用の回数 × 単価で計算。行かなかった日は週の予定で✕に直してください。</p>
+    <div class="scroll"><table><thead><tr><th>名前</th><th class="r">予約回数</th><th>予約した日</th><th class="r">金額</th></tr></thead><tbody id="mBody"></tbody><tfoot><tr><td>合計</td><td class="r num" id="mCnt"></td><td></td><td class="r num" id="mYen"></td></tr></tfoot></table></div>
+    <p class="note">一人ずつ、○で予約した回数（空き枠・追加を含む）× 単価で計算。グループは関係ありません。行かなかった日は週の予定で✕に直してください。</p>
   </section>
   <section id="t-rot" hidden>
     <div class="bar"><h2>ローテーション（今週から8週）</h2></div>
@@ -177,11 +177,17 @@ function renderWeek(){
     ${free>0?`<div class="free"><b>空き ${free}枠</b><select id="f-${k}" aria-label="${WD[i]}曜の空き枠に申し込む人"><option value="">申し込む人を選ぶ</option>${others.map(m=>`<option value="${m.id}">G${m.g+1} ${esc(m.name)}</option>`).join('')}</select><button class="btn pri" data-join="${k}">空き枠に申し込む</button></div>`:''}
     ${free<0?`<p class="over">空き枠より申込が${-free}人多くなっています（不要→希望に戻った人がいます）。申込を調整してください。</p>`:''}</div></div>`}).join('');
 }
+// その月に○（希望・空き枠・追加）をつけた日を一人ずつ
+function monthDays(m){
+  const r={};const end=new Date(m.getFullYear(),m.getMonth()+1,1);
+  for(let d=new Date(m);d<end;d=add(d,1)){const mk=S.marks[key(d)];if(mk)for(const id in mk)if(mk[id]===1||mk[id]===2||mk[id]===3)(r[id]=r[id]||[]).push(d.getDate())}
+  return r;
+}
+const byOrder=()=>[...S.members].sort((a,b)=>a.id-b.id);
 function renderMonth(){
   $('mTitle').textContent=`${mo.getFullYear()}年${mo.getMonth()+1}月`;
-  const c=monthCounts(mo);let tn=0;
-  const rows=[...S.members].sort((a,b)=>a.g-b.g||a.id-b.id);
-  $('mBody').innerHTML=rows.map(m=>{const n=c[m.id]||0;tn+=n;return `<tr><td>G${m.g+1}</td><td>${esc(m.name)}</td><td class="r num">${n}</td><td class="r num">${c['s'+m.id]||''}</td><td class="r num">${yen(n*S.price)}</td></tr>`}).join('');
+  const D=monthDays(mo),M=mo.getMonth()+1;let tn=0;
+  $('mBody').innerHTML=byOrder().map(m=>{const ds=D[m.id]||[],n=ds.length;tn+=n;return `<tr${n?'':' style="opacity:.5"'}><td>${esc(m.name)}</td><td class="r num">${n}</td><td class="num" style="font-size:13px;white-space:normal">${ds.map(x=>M+'/'+x).join('・')}</td><td class="r num">${yen(n*S.price)}</td></tr>`}).join('');
   $('mCnt').textContent=tn+'回';$('mYen').textContent=yen(tn*S.price);
 }
 function renderRot(){
@@ -297,8 +303,8 @@ $('days').addEventListener('change',async e=>{const t=e.target;if(!t.dataset.tim
     st('保存しました（'+hm()+'）')}catch(err){fail(err)}});
 $('wPrev').onclick=()=>{wk=add(wk,-7);renderWeek();ensure()};$('wNext').onclick=()=>{wk=add(wk,7);renderWeek();ensure()};$('wNow').onclick=()=>{wk=mon(today);renderWeek();ensure()};
 $('mPrev').onclick=()=>{mo=new Date(mo.getFullYear(),mo.getMonth()-1,1);renderMonth();ensure()};$('mNext').onclick=()=>{mo=new Date(mo.getFullYear(),mo.getMonth()+1,1);renderMonth();ensure()};$('mNow').onclick=()=>{mo=new Date(today.getFullYear(),today.getMonth(),1);renderMonth();ensure()};
-$('mCopy').onclick=async()=>{const c=monthCounts(mo);
-  const t=['グループ\t名前\t回数\tうち空き枠・追加\t金額',...[...S.members].sort((a,b)=>a.g-b.g||a.id-b.id).map(m=>`G${m.g+1}\t${m.name}\t${c[m.id]||0}\t${c['s'+m.id]||0}\t${(c[m.id]||0)*S.price}`)].join('\n');
+$('mCopy').onclick=async()=>{const D=monthDays(mo),M=mo.getMonth()+1;
+  const t=['名前\t予約回数\t予約した日\t金額',...byOrder().map(m=>{const ds=D[m.id]||[];return `${m.name}\t${ds.length}\t${ds.map(x=>M+'/'+x).join('・')}\t${ds.length*S.price}`})].join('\n');
   try{await navigator.clipboard.writeText(t);$('mCopy').textContent='コピーしました'}catch(e){$('mCopy').textContent='コピー不可'}setTimeout(()=>$('mCopy').textContent='表をコピー',1600)};
 $('mem').addEventListener('change',e=>{const t=e.target;
   if(t.dataset.n){const m=S.members.find(x=>x.id==t.dataset.n);m.name=t.value.trim()||m.name}
