@@ -38,9 +38,10 @@ main{max-width:1240px;margin:0 auto;padding:22px max(5vw,16px) 48px}
 .btn{border:1px solid var(--line);background:var(--card);color:var(--ink);font:700 15px inherit;padding:0 14px;min-height:44px;border-radius:10px;cursor:pointer}
 .btn.pri{background:var(--red);border-color:var(--red);color:#fff}
 .btn:focus-visible,.chip:focus-visible,input:focus-visible,select:focus-visible,nav button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
-.day{display:grid;grid-template-columns:92px minmax(0,1fr);gap:16px;padding:14px 0;border-top:1px solid var(--line)}
+.day{display:grid;grid-template-columns:120px minmax(0,1fr);gap:16px;padding:14px 0;border-top:1px solid var(--line)}
 .day.today{background:linear-gradient(90deg,light-dark(#fff3f5,#2a1519),transparent 70%)}
 .dl b{font-size:34px;line-height:1;display:block}.dl span{font-size:14px;color:var(--sub);white-space:nowrap}
+.tm{display:inline-flex;max-width:100%;align-items:center;gap:4px;margin-top:6px;font-size:15px;color:var(--sub)}.tm input{font:800 16px inherit;padding:4px 4px;max-width:100%;border:2px dashed var(--line);border-radius:10px;background:var(--card);color:var(--ink);min-width:0;width:6.2em}.tm.on input{border:2px solid var(--redk);color:var(--redk)}
 .dl .wd{font-size:15px;font-weight:900;color:var(--redk)}
 .gh{display:flex;gap:10px;align-items:center;margin-bottom:8px;font-size:14px;color:var(--sub)}
 .gtag{background:var(--ink);color:var(--bg);font-weight:900;font-size:14px;padding:3px 10px;border-radius:999px}
@@ -129,7 +130,7 @@ input,select{font:16px inherit;color:var(--ink);background:var(--bg);border:1px 
 <script id="main">
 {
 const $=id=>document.getElementById(id);
-let S=JSON.parse($('defaults').textContent);S.marks={};
+let S=JSON.parse($('defaults').textContent);S.marks={};S.times={};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const WD=['月','火','水','木','金','土','日'];
 const pd=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
@@ -166,7 +167,7 @@ function renderWeek(){
     const xs=S.members.filter(m=>m.g!==g&&mk[m.id]===3);
     const others=S.members.filter(m=>m.g!==g&&mk[m.id]!==2&&mk[m.id]!==3);
     const use=y+subs.length+xs.length;
-    return `<div class="day${+d===+today?' today':''}"><div class="dl"><span class="wd">${WD[i]}</span><b class="num">${d.getMonth()+1}/${d.getDate()}</b><span>${+d===+today?'今日':''}</span></div>
+    return `<div class="day${+d===+today?' today':''}"><div class="dl"><span class="wd">${WD[i]}</span><b class="num">${d.getMonth()+1}/${d.getDate()}</b><span>${+d===+today?'今日':''}</span><label class="tm${S.times[k]?' on':''}">🕒<input type="time" step="300" data-time="${k}" value="${S.times[k]||''}" aria-label="${d.getMonth()+1}/${d.getDate()}の予定時間"></label></div>
     <div><div class="gh"><span class="gtag">G${g+1}</span><span>利用 ${use}人${subs.length?`（うち空き枠 ${subs.length}）`:''}${xs.length?`（うち追加 ${xs.length}）`:''} ・ ${yen(use*S.price)}</span></div>
     <div class="chips">${ms.map(m=>{const v=mk[m.id];const c=v===1?'y':v===0?'n':'';return `<button class="chip ${c}" data-d="${k}" data-m="${m.id}" aria-label="${esc(m.name)} ${v===1?'希望':v===0?'不要':'未回答'}"><i>${v===1?'○':v===0?'✕':''}</i>${esc(m.name)}</button>`}).join('')||'<span class="legend">メンバー未登録</span>'}${subs.map(m=>`<button class="chip s" data-d="${k}" data-s="${m.id}" aria-label="${esc(m.name)} 空き枠の申込を取り消す"><i>代</i>${esc(m.name)}（G${m.g+1}）</button>`).join('')}${xs.map(m=>`<button class="chip x" data-d="${k}" data-x="${m.id}" aria-label="${esc(m.name)} 追加を取り消す"><i>＋</i>${esc(m.name)}（G${m.g+1}）</button>`).join('')}<button class="chip plus" data-plus="${k}" aria-label="${WD[i]}曜に人を追加" aria-expanded="${addOpen===k}">＋ 追加</button></div>
     ${addOpen===k?`<div class="add"><b>追加する人</b><select id="a-${k}" aria-label="${WD[i]}曜に追加する人"><option value="">選ぶ</option>${others.map(m=>`<option value="${m.id}">G${m.g+1} ${esc(m.name)}</option>`).join('')}</select><button class="btn pri" data-addgo="${k}">追加</button><button class="btn" data-plus="${k}">やめる</button></div>`:''}
@@ -213,6 +214,9 @@ async function loadMonth(mk){
   const rows=await api(`stretch_marks?select=day,member_id,v&day=gte.${a}&day=lt.${b}&limit=5000`);
   for(const k of Object.keys(S.marks))if(k>=a&&k<b)delete S.marks[k];
   for(const x of rows)(S.marks[x.day]=S.marks[x.day]||{})[x.member_id]=x.v;
+  const ts=await api(`stretch_meta?select=key,value&key=gte.time:${a}&key=lt.time:${b}`);
+  for(const k of Object.keys(S.times))if(k>=a&&k<b)delete S.times[k];
+  for(const x of ts||[])if(x.value&&x.value.t)S.times[x.key.slice(5)]=x.value.t;
   loaded.add(mk);
 }
 async function loadConfig(){
@@ -233,7 +237,7 @@ async function refresh(){
   try{
     await loadConfig();
     const ms=new Set([...loaded,mkey(wk),mkey(add(wk,6)),mkey(mo),mkey(today)]);loaded.clear();
-    await Promise.all([...ms].map(loadMonth));renderAll();
+    await Promise.all([...ms].map(loadMonth));if($('days').contains(document.activeElement)){renderSum();renderMonth();renderRot()}else renderAll();
     if(!$('t-set').hidden&&!$('mem').contains(document.activeElement))renderSet();
     st('最新の状態（'+hm()+' 更新）');
   }catch(e){fail(e)}finally{busy=false}
@@ -283,6 +287,11 @@ $('days').addEventListener('click',e=>{
   const c=e.target.closest('.chip');if(!c)return;
   const k=c.dataset.d,id=c.dataset.m,v=(S.marks[k]||{})[id];
   setMark(k,id,v===undefined?1:v===1?0:null);});
+$('days').addEventListener('change',async e=>{const t=e.target;if(!t.dataset.time)return;const k=t.dataset.time,v=t.value;
+  if(v)S.times[k]=v;else delete S.times[k];t.parentElement.classList.toggle('on',!!v);st('保存中…');
+  try{if(v)await api('stretch_meta?on_conflict=key',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({key:'time:'+k,value:{t:v},updated_at:new Date().toISOString()})});
+    else await api(`stretch_meta?key=eq.time:${k}`,{method:'DELETE',headers:{Prefer:'return=minimal'}});
+    st('保存しました（'+hm()+'）')}catch(err){fail(err)}});
 $('wPrev').onclick=()=>{wk=add(wk,-7);renderWeek();ensure()};$('wNext').onclick=()=>{wk=add(wk,7);renderWeek();ensure()};$('wNow').onclick=()=>{wk=mon(today);renderWeek();ensure()};
 $('mPrev').onclick=()=>{mo=new Date(mo.getFullYear(),mo.getMonth()-1,1);renderMonth();ensure()};$('mNext').onclick=()=>{mo=new Date(mo.getFullYear(),mo.getMonth()+1,1);renderMonth();ensure()};$('mNow').onclick=()=>{mo=new Date(today.getFullYear(),today.getMonth(),1);renderMonth();ensure()};
 $('mCopy').onclick=async()=>{const c=monthCounts(mo);
