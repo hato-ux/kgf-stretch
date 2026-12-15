@@ -160,16 +160,19 @@ function renderWeek(){
   $('wTitle').textContent=`${wk.getMonth()+1}/${wk.getDate()}〜${e.getMonth()+1}/${e.getDate()}（第${weekIdx(wk)+1}週）`;
   $('days').innerHTML=[0,1,2,3,4,5,6].map(i=>{
     const d=add(wk,i),k=key(d),g=groupFor(d),mk=S.marks[k]||{};
-    const ms=S.members.filter(m=>m.g===g);
-    const y=ms.filter(m=>mk[m.id]===1).length;
+    // グループを移った人の○（その日にもう組が違う）も、ここに出して数える＝精算と画面を一致させる
+    const ms=S.members.filter(m=>m.g===g||mk[m.id]===1);
+    const on=v=>v===1||v===2||v===3;
+    const y=ms.filter(m=>m.g===g?on(mk[m.id]):mk[m.id]===1).length;
     const subs=S.members.filter(m=>m.g!==g&&mk[m.id]===2);
-    const free=ms.filter(m=>mk[m.id]===0).length-subs.length;
+    const mine=ms.filter(m=>m.g===g);
+    const free=mine.filter(m=>mk[m.id]===0).length-subs.length;
     const xs=S.members.filter(m=>m.g!==g&&mk[m.id]===3);
-    const others=S.members.filter(m=>m.g!==g&&mk[m.id]!==2&&mk[m.id]!==3);
+    const others=S.members.filter(m=>m.g!==g&&!on(mk[m.id]));
     const use=y+subs.length+xs.length;
     return `<div class="day${+d===+today?' today':''}"><div class="dl"><span class="wd">${WD[i]}</span><b class="num">${d.getMonth()+1}/${d.getDate()}</b><span>${+d===+today?'今日':''}</span><label class="tm${S.times[k]?' on':''}">🕒<input type="time" step="300" data-time="${k}" value="${S.times[k]||''}" aria-label="${d.getMonth()+1}/${d.getDate()}の予定時間"></label></div>
     <div><div class="gh"><span class="gtag">G${g+1}</span><span>利用 ${use}人${subs.length?`（うち空き枠 ${subs.length}）`:''}${xs.length?`（うち追加 ${xs.length}）`:''} ・ ${yen(use*S.price)}</span></div>
-    <div class="chips">${ms.map(m=>{const v=mk[m.id];const c=v===1?'y':v===0?'n':'';return `<button class="chip ${c}" data-d="${k}" data-m="${m.id}" aria-label="${esc(m.name)} ${v===1?'希望':v===0?'不要':'未回答'}"><i>${v===1?'○':v===0?'✕':''}</i>${esc(m.name)}</button>`}).join('')||'<span class="legend">メンバー未登録</span>'}${subs.map(m=>`<button class="chip s" data-d="${k}" data-s="${m.id}" aria-label="${esc(m.name)} 空き枠の申込を取り消す"><i>代</i>${esc(m.name)}（G${m.g+1}）</button>`).join('')}${xs.map(m=>`<button class="chip x" data-d="${k}" data-x="${m.id}" aria-label="${esc(m.name)} 追加を取り消す"><i>＋</i>${esc(m.name)}（G${m.g+1}）</button>`).join('')}<button class="chip plus" data-plus="${k}" aria-label="${WD[i]}曜に人を追加" aria-expanded="${addOpen===k}">＋ 追加</button></div>
+    <div class="chips">${ms.map(m=>{const v=on(mk[m.id])?1:mk[m.id];const c=v===1?'y':v===0?'n':'';return `<button class="chip ${c}" data-d="${k}" data-m="${m.id}" aria-label="${esc(m.name)} ${v===1?'希望':v===0?'不要':'未回答'}"><i>${v===1?'○':v===0?'✕':''}</i>${esc(m.name)}${m.g!==g?`（今はG${m.g+1}）`:''}</button>`}).join('')||'<span class="legend">メンバー未登録</span>'}${subs.map(m=>`<button class="chip s" data-d="${k}" data-s="${m.id}" aria-label="${esc(m.name)} 空き枠の申込を取り消す"><i>代</i>${esc(m.name)}（G${m.g+1}）</button>`).join('')}${xs.map(m=>`<button class="chip x" data-d="${k}" data-x="${m.id}" aria-label="${esc(m.name)} 追加を取り消す"><i>＋</i>${esc(m.name)}（G${m.g+1}）</button>`).join('')}<button class="chip plus" data-plus="${k}" aria-label="${WD[i]}曜に人を追加" aria-expanded="${addOpen===k}">＋ 追加</button></div>
     ${addOpen===k?`<div class="add"><b>追加する人</b><select id="a-${k}" aria-label="${WD[i]}曜に追加する人"><option value="">選ぶ</option>${others.map(m=>`<option value="${m.id}">G${m.g+1} ${esc(m.name)}</option>`).join('')}</select><button class="btn pri" data-addgo="${k}">追加</button><button class="btn" data-plus="${k}">やめる</button></div>`:''}
     ${free>0?`<div class="free"><b>空き ${free}枠</b><select id="f-${k}" aria-label="${WD[i]}曜の空き枠に申し込む人"><option value="">申し込む人を選ぶ</option>${others.map(m=>`<option value="${m.id}">G${m.g+1} ${esc(m.name)}</option>`).join('')}</select><button class="btn pri" data-join="${k}">空き枠に申し込む</button></div>`:''}
     ${free<0?`<p class="over">空き枠より申込が${-free}人多くなっています（不要→希望に戻った人がいます）。申込を調整してください。</p>`:''}</div></div>`}).join('');
@@ -286,7 +289,7 @@ $('days').addEventListener('click',e=>{
   if(sb){setMark(sb.dataset.d,sb.dataset.s,null);return}
   const c=e.target.closest('.chip');if(!c)return;
   const k=c.dataset.d,id=c.dataset.m,v=(S.marks[k]||{})[id];
-  setMark(k,id,v===undefined?1:v===1?0:null);});
+  setMark(k,id,v===undefined?1:v===0?null:0);});
 $('days').addEventListener('change',async e=>{const t=e.target;if(!t.dataset.time)return;const k=t.dataset.time,v=t.value;
   if(v)S.times[k]=v;else delete S.times[k];t.parentElement.classList.toggle('on',!!v);st('保存中…');
   try{if(v)await api('stretch_meta?on_conflict=key',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({key:'time:'+k,value:{t:v},updated_at:new Date().toISOString()})});
