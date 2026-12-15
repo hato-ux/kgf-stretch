@@ -66,7 +66,7 @@ tfoot td{font-weight:900;border-bottom:0;border-top:2px solid var(--ink)}
 .groups div{background:var(--card);border-radius:12px;padding:12px 14px}.groups p{margin:6px 0 0;font-size:14px}
 input,select{font:16px inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;min-height:40px;padding:0 10px;width:100%}
 .set{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px 16px}
-.set label{display:grid;grid-template-columns:2.2em minmax(0,1fr) 80px;gap:8px;align-items:center;font-size:14px;color:var(--sub)}
+.set label{display:grid;grid-template-columns:2.2em minmax(0,1fr) 72px auto;gap:8px;align-items:center;font-size:14px;color:var(--sub)}
 .opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-bottom:22px}
 .opts label{font-size:13px;color:var(--sub);display:grid;gap:4px}
 .status{font-size:13px;color:var(--sub);margin-left:auto}
@@ -113,9 +113,11 @@ input,select{font:16px inherit;color:var(--ink);background:var(--bg);border:1px 
       <label>1回の料金（円）<input type="number" id="oPrice" min="0" step="10"></label>
       <label>毎週のずれ方<select id="oDir"><option value="-1">翌週は月曜G2から（同じ組が連日にならない）</option><option value="1">翌週は月曜G7から（日→月で連日あり）</option></select></label>
     </div>
-    <div class="bar"><h2>メンバー（35人・7グループ）</h2><button class="btn" id="oAuto">5人ずつ自動振り分け</button></div>
+    <div class="bar"><h2 id="memTitle">メンバー</h2><button class="btn" id="oAuto">均等に自動振り分け</button></div>
+    <p class="legend" id="gCount"></p>
     <div class="set" id="mem"></div>
-    <p class="note">名前は体調管理アプリの選手名簿（2年18人・1年17人）から入れています。入力欄を書き換えると自動保存され、全員の画面に反映されます。</p>
+    <div class="bar" style="margin-top:12px"><input id="aName" placeholder="追加する人の名前" aria-label="追加する人の名前" style="flex:1;min-width:140px"><select id="aG" aria-label="追加する人のグループ"></select><button class="btn pri" id="aAdd">＋ メンバーを追加</button></div>
+    <p class="note">1グループの人数に上限はありません（6人以上もOK）。グループは各人の右の欄で変えられます。✕でメンバーから外します。入力欄を書き換えると自動保存され、全員の画面に反映されます。</p>
   </section>
   <p class="status" id="st"></p>
 </main>
@@ -181,7 +183,11 @@ function renderRot(){
 }
 function renderSet(){
   $('oStart').value=S.start;$('oPrice').value=S.price;$('oDir').value=String(S.dir);
-  $('mem').innerHTML=S.members.map((m,i)=>`<label><span class="num">${i+1}</span><input data-n="${m.id}" value="${esc(m.name)}" aria-label="${i+1}番の名前"><select data-g="${m.id}" aria-label="${i+1}番のグループ">${[0,1,2,3,4,5,6].map(g=>`<option value="${g}"${g===m.g?' selected':''}>G${g+1}</option>`).join('')}</select></label>`).join('');
+  const gs=[0,1,2,3,4,5,6];
+  $('memTitle').textContent=`メンバー（${S.members.length}人・7グループ）`;
+  $('gCount').textContent=gs.map(g=>`G${g+1}：${S.members.filter(m=>m.g===g).length}人`).join('　');
+  if(!$('aG').options.length)$('aG').innerHTML=gs.map(g=>`<option value="${g}">G${g+1}</option>`).join('');
+  $('mem').innerHTML=[...S.members].sort((a,b)=>a.g-b.g||a.id-b.id).map((m,i)=>`<label><span class="num">${i+1}</span><input data-n="${m.id}" value="${esc(m.name)}" aria-label="${i+1}番の名前"><select data-g="${m.id}" aria-label="${i+1}番のグループ">${gs.map(g=>`<option value="${g}"${g===m.g?' selected':''}>G${g+1}</option>`).join('')}</select><button type="button" class="btn" data-del="${m.id}" aria-label="${esc(m.name)}を外す" style="padding:4px 10px">✕</button></label>`).join('');
 }
 function renderAll(){renderSum();renderWeek();renderMonth();renderRot()}
 
@@ -227,7 +233,7 @@ async function refresh(){
   }catch(e){fail(e)}finally{busy=false}
 }
 async function saveConfig(){
-  await api('stretch_meta?on_conflict=key',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({key:'config',value:{start:S.start,price:S.price,dir:S.dir,members:S.members},updated_at:new Date().toISOString()})});
+  await api('stretch_meta?on_conflict=key',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({key:'config',value:{start:S.start,price:S.price,dir:S.dir,members:S.members,nextId:S.nextId},updated_at:new Date().toISOString()})});
 }
 async function cfg(){renderAll();st('保存中…');try{await saveConfig();st('保存しました（'+hm()+'）')}catch(e){fail(e)}}
 async function setMark(k,id,v){
@@ -271,11 +277,19 @@ $('mCopy').onclick=async()=>{const c=monthCounts(mo);
 $('mem').addEventListener('change',e=>{const t=e.target;
   if(t.dataset.n){const m=S.members.find(x=>x.id==t.dataset.n);m.name=t.value.trim()||m.name}
   if(t.dataset.g){const m=S.members.find(x=>x.id==t.dataset.g);m.g=+t.value}
-  cfg();});
+  renderSet();cfg();});
+$('mem').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;e.preventDefault();
+  const m=S.members.find(x=>x.id==b.dataset.del);if(!m||!confirm(`${m.name} をメンバーから外しますか？\n（これまでの利用回数は月の精算に出なくなります）`))return;
+  S.members=S.members.filter(x=>x!==m);renderSet();cfg();});
+$('aAdd').onclick=()=>{const n=$('aName').value.trim();if(!n){$('aName').focus();return}
+  if(S.members.some(m=>m.name===n)&&!confirm(`${n} はもういます。追加しますか？`))return;
+  const id=Math.max(S.nextId||0,...S.members.map(m=>m.id))+1;S.nextId=id;
+  S.members.push({id,name:n,g:+$('aG').value});$('aName').value='';renderSet();cfg();st(`${n} をG${+$('aG').value+1}に追加しました`)};
+$('aName').onkeydown=e=>{if(e.key==='Enter')$('aAdd').click()};
 $('oStart').onchange=e=>{if(!e.target.value)return;S.start=key(mon(pd(e.target.value)));e.target.value=S.start;cfg()};
 $('oPrice').onchange=e=>{S.price=Math.max(0,+e.target.value||0);cfg()};
 $('oDir').onchange=e=>{S.dir=+e.target.value;cfg()};
-$('oAuto').onclick=()=>{S.members.forEach((m,i)=>m.g=Math.min(6,Math.floor(i/5)));renderSet();cfg()};
+$('oAuto').onclick=()=>{if(!confirm('今のグループ分けを、上から順に7グループへ均等に振り分け直しますか？'))return;const n=S.members.length;S.members.forEach((m,i)=>m.g=Math.min(6,Math.floor(i*7/n)));renderSet();cfg()};
 renderAll();st('読み込み中…');refresh();
 }
 </script>
